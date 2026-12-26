@@ -72,7 +72,7 @@ jobs:
           "$OO_BIN/create-fself" -help || true
           mkdir -p "$OO_PS4_TOOLCHAIN/lib"
           if [ ! -f "$OO_PS4_TOOLCHAIN/lib/libkernel.so" ]; then
-            clang --target=x86_64-pc-freebsd12-elf -shared -fPIC -Wl,-soname,libkernel.so -x c /dev/null -o "$OO_PS4_TOOLCHAIN/lib/libkernel.so"
+            clang --target=x86_64-pc-freebsd12-elf -shared -fPIC -nostdlib -fuse-ld=lld -Wl,-soname,libkernel.so -x c /dev/null -o "$OO_PS4_TOOLCHAIN/lib/libkernel.so"
           fi
           "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
             --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_PS4_TOOLCHAIN/lib"
