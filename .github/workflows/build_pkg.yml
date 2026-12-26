@@ -12,16 +12,46 @@ jobs:
       - name: Repo indir
         uses: actions/checkout@v4
 
-      - name: .NET 8 kur
+      - name: .NET 8 ve Clang/LLD kur
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: OpenOrbis Toolchain ve araclar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld unzip
+          git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git tools/oo
+          mkdir -p tools/create-fself
+          curl -L -o tools/oo-release.tar.gz "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.3/OpenOrbis-PS4-Toolchain-v0.5.3.tar.gz"
+          tar -xzf tools/oo-release.tar.gz -C tools/create-fself/
+          ls -la tools/create-fself/OpenOrbis/PS4Toolchain/bin/linux/ || ls -la tools/create-fself/
 
       - name: PkgTool.Core kaynaktan derle
         run: |
           git clone --depth 1 https://github.com/maxton/LibOrbisPkg.git tools/LibOrbisPkg
           dotnet build tools/LibOrbisPkg/PkgTool.Core/PkgTool.Core.csproj -c Release -o tools/pkgtool
-          ls -la tools/pkgtool/
+
+      - name: eboot.bin (gercek FSELF) derle
+        run: |
+          cd ui_app
+          OO_BIN="../tools/create-fself/OpenOrbis/PS4Toolchain/bin/linux"
+          OO_LIB="../tools/create-fself/OpenOrbis/PS4Toolchain/lib"
+          OO_INC="../tools/create-fself/OpenOrbis/PS4Toolchain/include"
+          OO_LINK="../tools/create-fself/OpenOrbis/PS4Toolchain/link.x"
+          mkdir -p build pkg/sce_sys
+
+          clang++ --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables \
+            -nostdinc -isystem "$OO_INC" -I. \
+            -c main.cpp -o build/main.o
+
+          ld.lld -m elf_x86_64 -pie --script "$OO_LINK" --eh-frame-hdr \
+            -e _start build/main.o -o build/eboot.elf
+
+          "$OO_BIN/create-fself" -in=build/eboot.elf --out=pkg/eboot.bin \
+            --eboot pkg/eboot.bin --paid 0x3800000000000011
+
+          ls -lh pkg/eboot.bin
 
       - name: PS4_FG.pkg paketle
         run: |
