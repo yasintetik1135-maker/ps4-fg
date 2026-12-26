@@ -70,6 +70,7 @@ jobs:
             -e _start build/main.o -o build/eboot.elf
 
           "$OO_BIN/create-fself" -help || true
+          sudo ln -sf "$OO_PS4_TOOLCHAIN/lib/libkernel.so" /libkernel.so
           "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
             --eboot pkg/eboot.bin --paid 0x3800000000000011
 
