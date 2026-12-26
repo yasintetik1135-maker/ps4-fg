@@ -54,6 +54,7 @@ jobs:
       - name: eboot.bin (gercek FSELF) derle
         run: |
           cd ui_app
+          export OO_PS4_TOOLCHAIN="$GITHUB_WORKSPACE/tools/oo"
           OO_BIN="../tools/oo/bin/linux"
           OO_INC="../tools/oo/include"
           OO_LINK="../tools/oo/link.x"
