@@ -24,6 +24,7 @@ jobs:
           git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git tools/oo
           mkdir -p tools/oo/bin/linux
           git clone --depth 1 https://github.com/OpenOrbis/create-fself.git tools/create-fself-src
+          grep -rn -C 2 "libkernel.so" tools/create-fself-src/ || true
           cd tools/create-fself-src/cmd/create-fself
           cat <<'GOMOD' > go.mod
           module create-fself
@@ -44,7 +45,6 @@ jobs:
           go build -o "$GITHUB_WORKSPACE/tools/oo/bin/linux/create-fself" .
           cd "$GITHUB_WORKSPACE"
           chmod +x tools/oo/bin/linux/create-fself
-          ls -la tools/oo/bin/linux/
 
       - name: PkgTool.Core kaynaktan derle
         run: |
@@ -55,6 +55,8 @@ jobs:
         run: |
           cd ui_app
           export OO_PS4_TOOLCHAIN="$GITHUB_WORKSPACE/tools/oo"
+          echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN"
+          ls -la "$OO_PS4_TOOLCHAIN/lib" || true
           OO_BIN="../tools/oo/bin/linux"
           OO_INC="../tools/oo/include"
           OO_LINK="../tools/oo/link.x"
@@ -67,6 +69,7 @@ jobs:
           ld.lld -m elf_x86_64 -pie --script "$OO_LINK" --eh-frame-hdr \
             -e _start build/main.o -o build/eboot.elf
 
+          "$OO_BIN/create-fself" -help || true
           "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
             --eboot pkg/eboot.bin --paid 0x3800000000000011
 
