@@ -68,7 +68,7 @@ jobs:
             -e _start build/main.o -o build/eboot.elf
 
           "$OO_BIN/create-fself" -in=build/eboot.elf --out=pkg/eboot.bin \
-            --eboot pkg/eboot.bin --paid 0x3800000000000011
+            --eboot pkg/eboot.bin --paid 0x3800000000000011 --lib "$OO_PS4_TOOLCHAIN/lib"
 
           ls -lh pkg/eboot.bin
 
