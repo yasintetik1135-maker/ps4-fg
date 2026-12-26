@@ -59,19 +59,21 @@ jobs:
           OO_LINK="../tools/oo/link.x"
           mkdir -p build pkg/sce_sys "$OO_PS4_TOOLCHAIN/lib"
 
+          echo 'int _ps4_fg_data __attribute__((used, section(".data"))) = 1;' > build/dummy.c
+
           clang++ --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables \
             -ffreestanding -isystem "$OO_INC" -I. \
             -c main.cpp -o build/main.o
 
+          clang --target=x86_64-pc-freebsd12-elf -fPIC -ffreestanding \
+            -c build/dummy.c -o build/dummy.o
+
           ld.lld -m elf_x86_64 -pie --script "$OO_LINK" --eh-frame-hdr \
-            -e _start build/main.o -o build/eboot.elf
+            -e _start build/main.o build/dummy.o -o build/eboot.elf
 
           if [ ! -f "$OO_PS4_TOOLCHAIN/lib/libkernel.so" ]; then
             clang --target=x86_64-pc-freebsd12-elf -shared -fPIC -nostdlib -fuse-ld=lld -Wl,-soname,libkernel.so -x c /dev/null -o "$OO_PS4_TOOLCHAIN/lib/libkernel.so"
           fi
-
-          sed -n "30,60p" "$GITHUB_WORKSPACE/tools/create-fself-src/pkg/oelf/OELFGenProgramHeaders.go" || true
-          readelf -l -S build/eboot.elf || true
 
           "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
             --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_PS4_TOOLCHAIN/lib"
