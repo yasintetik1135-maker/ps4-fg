@@ -22,12 +22,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld golang-go
           git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git tools/oo
-          ls -la tools/oo/bin/linux/ || true
-          if [ ! -f tools/oo/bin/linux/create-fself ]; then
-            git clone --depth 1 https://github.com/OpenOrbis/create-fself.git tools/create-fself-src
-            mkdir -p tools/oo/bin/linux && cd tools/create-fself-src && GO111MODULE=off go build -o ../oo/bin/linux/create-fself . && cd ../..
-          fi
-          chmod +x tools/oo/bin/linux/create-fself || true
+          mkdir -p tools/oo/bin/linux
+          git clone --depth 1 https://github.com/OpenOrbis/create-fself.git tools/create-fself-src
+          ls -la tools/create-fself-src
+          MAIN_DIR=$(dirname $(find tools/create-fself-src -name "main.go" | head -n 1))
+          echo "main.go bulundu: $MAIN_DIR"
+          cd "$MAIN_DIR"
+          go build -o "$GITHUB_WORKSPACE/tools/oo/bin/linux/create-fself" . || GO111MODULE=off go build -o "$GITHUB_WORKSPACE/tools/oo/bin/linux/create-fself" .
+          cd "$GITHUB_WORKSPACE"
+          chmod +x tools/oo/bin/linux/create-fself
           ls -la tools/oo/bin/linux/
 
       - name: PkgTool.Core kaynaktan derle
