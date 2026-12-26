@@ -18,17 +18,29 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Resmi OpenOrbis Toolchain indir
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld curl jq tar gzip
+          sudo apt-get install -y clang lld curl jq tar gzip unzip
           mkdir -p tools/oo
-          ASSET_URL=$(curl -s https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
-            | jq -r '.assets[] | select(.name | test("linux.*\\.tar\\.gz$"; "i")) | .browser_download_url' \
-            | head -n 1)
+          RELEASE_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest)
+          echo "Release dosyalari:"
+          echo "$RELEASE_JSON" | jq -r '.assets[].name'
+          ASSET_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | test("linux|toolchain"; "i")) | select(.name | test("\\.(tar\\.gz|tgz|zip)$"; "i")) | .browser_download_url' | head -n 1)
+          if [ -z "$ASSET_URL" ]; then
+            ASSET_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | test("\\.(tar\\.gz|tgz|zip)$"; "i")) | .browser_download_url' | head -n 1)
+          fi
           echo "Indiriliyor: $ASSET_URL"
-          curl -L "$ASSET_URL" -o /tmp/oo-linux.tar.gz
-          tar -xzf /tmp/oo-linux.tar.gz -C tools/oo --strip-components=1
-          chmod +x tools/oo/bin/linux/*
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$ASSET_URL" -o /tmp/oo-pkg
+          if echo "$ASSET_URL" | grep -qi '\.zip$'; then
+            unzip -q /tmp/oo-pkg -d /tmp/oo-extract
+            cp -r /tmp/oo-extract/*/* tools/oo/ 2>/dev/null || cp -r /tmp/oo-extract/* tools/oo/
+          else
+            tar -xzf /tmp/oo-pkg -C tools/oo --strip-components=1
+          fi
+          chmod +x tools/oo/bin/linux/* 2>/dev/null || true
           ls -la tools/oo/lib/
 
       - name: PkgTool.Core kaynaktan derle
