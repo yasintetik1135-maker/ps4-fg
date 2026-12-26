@@ -27,7 +27,7 @@ jobs:
         run: |
           cd ui_app
           mkdir -p out
-          dotnet ../tools/pkgtool/PkgTool.Core.dll pkg_build ps4_fg.gp4 out/
+          DOTNET_ROLL_FORWARD=Major dotnet ../tools/pkgtool/PkgTool.Core.dll pkg_build ps4_fg.gp4 out/
           ls -lh out/
 
       - name: PS4_FG.pkg yukle
