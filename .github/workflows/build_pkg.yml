@@ -25,7 +25,7 @@ jobs:
           ls -la tools/oo/bin/linux/ || true
           if [ ! -f tools/oo/bin/linux/create-fself ]; then
             git clone --depth 1 https://github.com/OpenOrbis/create-fself.git tools/create-fself-src
-            cd tools/create-fself-src && go build -o ../oo/bin/linux/create-fself . && cd ../..
+            mkdir -p tools/oo/bin/linux && cd tools/create-fself-src && GO111MODULE=off go build -o ../oo/bin/linux/create-fself . && cd ../..
           fi
           chmod +x tools/oo/bin/linux/create-fself || true
           ls -la tools/oo/bin/linux/
