@@ -59,7 +59,29 @@ jobs:
           OO_LINK="../tools/oo/link.x"
           mkdir -p build pkg/sce_sys "$OO_PS4_TOOLCHAIN/lib"
 
-          echo 'int _ps4_fg_data __attribute__((used, section(".data"))) = 1;' > build/dummy.c
+          cat <<'DUMMY' > build/dummy.c
+          #include <stdint.h>
+          int _ps4_fg_data __attribute__((used, section(".data"))) = 1;
+          int _ps4_fg_bss __attribute__((used, section(".bss")));
+
+          struct {
+              uint64_t size;
+              uint32_t magic;
+              uint32_t entry_count;
+              uint64_t sdk_version;
+              uint64_t process_name;
+              uint64_t main_thread_name;
+              uint32_t main_thread_priority;
+              uint32_t main_thread_stack_size;
+              uint64_t libc_param;
+              uint64_t mem_param;
+              uint64_t fs_param;
+              uint64_t process_param_unk;
+          } _sce_proc_param __attribute__((used, section(".data.sce_process_param"))) = {
+              0x60, 0x4942524F, 3, 0x05050001,
+              0, 0, 0, 0, 0, 0, 0, 0
+          };
+          DUMMY
 
           clang++ --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables \
             -ffreestanding -isystem "$OO_INC" -I. \
@@ -75,8 +97,11 @@ jobs:
             clang --target=x86_64-pc-freebsd12-elf -shared -fPIC -nostdlib -fuse-ld=lld -Wl,-soname,libkernel.so -x c /dev/null -o "$OO_PS4_TOOLCHAIN/lib/libkernel.so"
           fi
 
-          "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
-            --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_PS4_TOOLCHAIN/lib"
+          if ! "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
+            --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_PS4_TOOLCHAIN/lib"; then
+            sed -n "135,165p" "$GITHUB_WORKSPACE/tools/create-fself-src/pkg/oelf/OELFGenProgramHeaders.go" || true
+            exit 1
+          fi
 
           ls -lh pkg/eboot.bin
 
