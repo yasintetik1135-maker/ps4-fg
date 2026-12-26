@@ -1,0 +1,43 @@
+name: Build PS4_FG PKG
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo indir
+        uses: actions/checkout@v4
+
+      - name: .NET ve OpenOrbis PkgTool.Core indir
+        run: |
+          mkdir -p tools
+          curl -L -s "https://github.com/OpenOrbis/create-fself/releases/latest/download/OpenOrbis-PS4-Toolchain-Linux.tar.gz" -o tools/oo.tar.gz || true
+          tar -xzf tools/oo.tar.gz -C tools/ 2>/dev/null || true
+          curl -L -s "https://github.com/OpenOrbis/LibOrbisPkg/releases/latest/download/PkgTool.Core-linux-x64.zip" -o tools/pkgtool.zip || true
+          unzip -o tools/pkgtool.zip -d tools/pkgtool 2>/dev/null || true
+          chmod +x tools/pkgtool/PkgTool.Core 2>/dev/null || true
+          ls -la tools/ tools/pkgtool/ 2>/dev/null || true
+
+      - name: PS4_FG.pkg paketle
+        run: |
+          cd ui_app
+          mkdir -p out
+          if [ -f ../tools/pkgtool/PkgTool.Core ]; then
+            ../tools/pkgtool/PkgTool.Core pkg_build ps4_fg.gp4 out/
+          elif [ -f ../tools/OpenOrbis-PS4-Toolchain/bin/linux/PkgTool.Core ]; then
+            ../tools/OpenOrbis-PS4-Toolchain/bin/linux/PkgTool.Core pkg_build ps4_fg.gp4 out/
+          else
+            echo "PkgTool.Core bulunamadi, pkg/ klasoru artifact olarak yukleniyor."
+            cp -r pkg out/
+          fi
+          ls -la out/
+
+      - name: PS4_FG.pkg yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4_FG_PKG
+          path: ui_app/out/
