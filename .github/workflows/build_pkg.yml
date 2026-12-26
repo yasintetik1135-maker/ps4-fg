@@ -24,14 +24,23 @@ jobs:
           git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git tools/oo
           mkdir -p tools/oo/bin/linux
           git clone --depth 1 https://github.com/OpenOrbis/create-fself.git tools/create-fself-src
-          MAIN_DIR=$(dirname $(find tools/create-fself-src -name "main.go" | head -n 1))
-          echo "main.go bulundu: $MAIN_DIR"
-          cd "$MAIN_DIR"
-          if [ -f go.mod ]; then
-            sed -i '/replace/d' go.mod
-            sed -i '/=>/d' go.mod
-            cat go.mod
-          fi
+          cd tools/create-fself-src/cmd/create-fself
+          cat <<'GOMOD' > go.mod
+          module create-fself
+
+          go 1.17
+
+          require (
+          github.com/OpenOrbis/create-fself/pkg/fself v0.0.0
+          github.com/OpenOrbis/create-fself/pkg/oelf v0.0.0
+          )
+
+          replace (
+          github.com/OpenOrbis/create-fself/pkg/fself => ../../pkg/fself
+          github.com/OpenOrbis/create-fself/pkg/oelf => ../../pkg/oelf
+          )
+          GOMOD
+          sed -i 's/^          //' go.mod
           go build -o "$GITHUB_WORKSPACE/tools/oo/bin/linux/create-fself" .
           cd "$GITHUB_WORKSPACE"
           chmod +x tools/oo/bin/linux/create-fself
