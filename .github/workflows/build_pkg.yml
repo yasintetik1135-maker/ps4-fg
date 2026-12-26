@@ -17,33 +17,19 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: OpenOrbis Toolchain ve araclar
+      - name: Resmi OpenOrbis Toolchain indir
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld golang-go
-          git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git tools/oo
-          mkdir -p tools/oo/bin/linux
-          git clone --depth 1 https://github.com/OpenOrbis/create-fself.git tools/create-fself-src
-          cd tools/create-fself-src/cmd/create-fself
-          cat <<'GOMOD' > go.mod
-          module create-fself
-
-          go 1.17
-
-          require (
-          github.com/OpenOrbis/create-fself/pkg/fself v0.0.0
-          github.com/OpenOrbis/create-fself/pkg/oelf v0.0.0
-          )
-
-          replace (
-          github.com/OpenOrbis/create-fself/pkg/fself => ../../pkg/fself
-          github.com/OpenOrbis/create-fself/pkg/oelf => ../../pkg/oelf
-          )
-          GOMOD
-          sed -i 's/^          //' go.mod
-          go build -o "$GITHUB_WORKSPACE/tools/oo/bin/linux/create-fself" .
-          cd "$GITHUB_WORKSPACE"
-          chmod +x tools/oo/bin/linux/create-fself
+          sudo apt-get install -y clang lld curl jq tar gzip
+          mkdir -p tools/oo
+          ASSET_URL=$(curl -s https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
+            | jq -r '.assets[] | select(.name | test("linux.*\\.tar\\.gz$"; "i")) | .browser_download_url' \
+            | head -n 1)
+          echo "Indiriliyor: $ASSET_URL"
+          curl -L "$ASSET_URL" -o /tmp/oo-linux.tar.gz
+          tar -xzf /tmp/oo-linux.tar.gz -C tools/oo --strip-components=1
+          chmod +x tools/oo/bin/linux/*
+          ls -la tools/oo/lib/
 
       - name: PkgTool.Core kaynaktan derle
         run: |
@@ -54,10 +40,11 @@ jobs:
         run: |
           cd ui_app
           export OO_PS4_TOOLCHAIN="$GITHUB_WORKSPACE/tools/oo"
-          OO_BIN="../tools/oo/bin/linux"
-          OO_INC="../tools/oo/include"
-          OO_LINK="../tools/oo/link.x"
-          mkdir -p build pkg/sce_sys "$OO_PS4_TOOLCHAIN/lib"
+          OO_BIN="$OO_PS4_TOOLCHAIN/bin/linux"
+          OO_INC="$OO_PS4_TOOLCHAIN/include"
+          OO_LIB="$OO_PS4_TOOLCHAIN/lib"
+          OO_LINK="$OO_PS4_TOOLCHAIN/link.x"
+          mkdir -p build pkg/sce_sys
 
           cat <<'DUMMY' > build/dummy.c
           #include <stdint.h>
@@ -78,8 +65,8 @@ jobs:
               uint64_t fs_param;
               uint64_t process_param_unk;
           } _sce_proc_param __attribute__((used, section(".data.sce_process_param"))) = {
-              0x60, 0x4942524F, 3, 0x05050001,
-              0, 0, 0, 0, 0, 0, 0, 0
+              0x50, 0x4942524F, 3, 0x05050001,
+              0, 0, 0x100, 0x100000, 0, 0, 0, 0
           };
           DUMMY
 
@@ -91,17 +78,10 @@ jobs:
             -c build/dummy.c -o build/dummy.o
 
           ld.lld -m elf_x86_64 -pie --script "$OO_LINK" --eh-frame-hdr \
-            -e _start build/main.o build/dummy.o -o build/eboot.elf
+            -L"$OO_LIB" -e _start build/main.o build/dummy.o -lkernel -o build/eboot.elf
 
-          if [ ! -f "$OO_PS4_TOOLCHAIN/lib/libkernel.so" ]; then
-            clang --target=x86_64-pc-freebsd12-elf -shared -fPIC -nostdlib -fuse-ld=lld -Wl,-soname,libkernel.so -x c /dev/null -o "$OO_PS4_TOOLCHAIN/lib/libkernel.so"
-          fi
-
-          if ! "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
-            --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_PS4_TOOLCHAIN/lib"; then
-            sed -n "135,165p" "$GITHUB_WORKSPACE/tools/create-fself-src/pkg/oelf/OELFGenProgramHeaders.go" || true
-            exit 1
-          fi
+          "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
+            --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_LIB"
 
           ls -lh pkg/eboot.bin
 
