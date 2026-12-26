@@ -22,26 +22,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld curl jq tar gzip unzip
-          mkdir -p tools/oo
-          RELEASE_JSON=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest)
-          echo "Release dosyalari:"
-          echo "$RELEASE_JSON" | jq -r '.assets[].name'
-          ASSET_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | test("linux|toolchain"; "i")) | select(.name | test("\\.(tar\\.gz|tgz|zip)$"; "i")) | .browser_download_url' | head -n 1)
-          if [ -z "$ASSET_URL" ]; then
-            ASSET_URL=$(echo "$RELEASE_JSON" | jq -r '.assets[] | select(.name | test("\\.(tar\\.gz|tgz|zip)$"; "i")) | .browser_download_url' | head -n 1)
-          fi
+          sudo apt-get install -y clang lld curl jq tar gzip
+          rm -rf tools/oo /tmp/oo-extract /tmp/oo.tar.gz
+          mkdir -p tools/oo /tmp/oo-extract
+
+          ASSET_URL=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/latest \
+            | jq -r '.assets[] | select(.name | test("\\.tar\\.gz$"; "i")) | .browser_download_url' \
+            | head -n 1)
           echo "Indiriliyor: $ASSET_URL"
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$ASSET_URL" -o /tmp/oo-pkg
-          if echo "$ASSET_URL" | grep -qi '\.zip$'; then
-            unzip -q /tmp/oo-pkg -d /tmp/oo-extract
-            cp -r /tmp/oo-extract/*/* tools/oo/ 2>/dev/null || cp -r /tmp/oo-extract/* tools/oo/
-          else
-            tar -xzf /tmp/oo-pkg -C tools/oo --strip-components=1
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$ASSET_URL" -o /tmp/oo.tar.gz
+          tar -xzf /tmp/oo.tar.gz -C /tmp/oo-extract
+
+          FOUND_LINK=$(find /tmp/oo-extract -maxdepth 4 -name "link.x" | head -n 1)
+          if [ -z "$FOUND_LINK" ]; then
+            echo "link.x bulunamadi! Ilk 40 dosya:"
+            find /tmp/oo-extract -maxdepth 3 | head -n 40
+            exit 1
           fi
+          OO_ROOT=$(dirname "$FOUND_LINK")
+          echo "Bulunan toolchain koku: $OO_ROOT"
+          cp -a "$OO_ROOT"/. tools/oo/
           chmod +x tools/oo/bin/linux/* 2>/dev/null || true
-          ls -la tools/oo/lib/
+          find tools/oo -maxdepth 3 \( -name "create-fself" -o -name "libkernel*" \)
 
       - name: PkgTool.Core kaynaktan derle
         run: |
@@ -52,11 +55,16 @@ jobs:
         run: |
           cd ui_app
           export OO_PS4_TOOLCHAIN="$GITHUB_WORKSPACE/tools/oo"
-          OO_BIN="$OO_PS4_TOOLCHAIN/bin/linux"
           OO_INC="$OO_PS4_TOOLCHAIN/include"
           OO_LIB="$OO_PS4_TOOLCHAIN/lib"
           OO_LINK="$OO_PS4_TOOLCHAIN/link.x"
+          CREATE_FSELF=$(find "$OO_PS4_TOOLCHAIN" -name "create-fself" -type f | head -n 1)
           mkdir -p build pkg/sce_sys
+
+          if [ -z "$CREATE_FSELF" ]; then
+            echo "create-fself bulunamadi!"
+            exit 1
+          fi
 
           cat <<'DUMMY' > build/dummy.c
           #include <stdint.h>
@@ -92,7 +100,7 @@ jobs:
           ld.lld -m elf_x86_64 -pie --script "$OO_LINK" --eh-frame-hdr \
             -L"$OO_LIB" -e _start build/main.o build/dummy.o -lkernel -o build/eboot.elf
 
-          "$OO_BIN/create-fself" -in=build/eboot.elf --out=build/eboot.oelf \
+          "$CREATE_FSELF" -in=build/eboot.elf --out=build/eboot.oelf \
             --eboot pkg/eboot.bin --paid 0x3800000000000011 -library-path "$OO_LIB"
 
           ls -lh pkg/eboot.bin
